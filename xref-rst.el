@@ -220,7 +220,7 @@ Return the blank text representing the indentation or nil if none is found."
                                  nil
                                  ;; Ignore hidden directories too.
                                  (lambda (dir)
-                                   (not
+                                   (null
                                     (string-equal
                                      "." (substring (file-name-nondirectory dir) 0 1)))))))
 
