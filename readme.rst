@@ -40,7 +40,7 @@ This can be enabled using ``xref-rst-mode`` (a buffer-local minor-mode), for exa
 Customization
 -------------
 
-``rst-find-in-project-extensions`` (``'(".rst" ".txt")``)
+``xref-rst-extensions`` (``'(".rst" ".txt")``)
    A list of literal file extensions to search.
 
 

@@ -510,7 +510,7 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                              (xref-make-file-location
                               ;; File path:
                               rst-file-iter
-                              ;; Line: +1 is important or we wont account
+                              ;; Line: +1 is important or we won't account
                               ;; for the newline directly before the ':ref:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':ref:`'.
@@ -589,7 +589,7 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                              (xref-make-file-location
                               ;; File path:
                               rst-file-iter
-                              ;; Line: +1 is important or we wont account
+                              ;; Line: +1 is important or we won't account
                               ;; for the newline directly before the ':ref:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':term:`'.
