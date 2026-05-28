@@ -26,7 +26,7 @@
 
 (require 'subr-x) ; For `string-trim', `string-join'.
 (require 'thingatpt) ; For `thing-at-point-looking-at'.
-(require 'vc) ; For `vc-backend' and related functions.
+(require 'vc) ; For `vc-responsible-backend' and `vc-call-backend'.
 (require 'xref) ; For `xref' integration.
 (require 'map) ; For `map-elt'.
 
@@ -207,7 +207,7 @@ Return the blank text representing the indentation or nil if none is found."
   ;; Converts:
   ;;    '(".rst" ".txt")
   ;; Into:
-  ;;    "^[^.].*\\(\\.rst\\|\\.txt\\)\\'"
+  ;;    "\\`[^.].*\\(\\.rst\\|\\.txt\\)\\'"
   ;;
   ;; Skip files starting with a dot (typically hidden/backup files).
   (concat "\\`[^.].*" "\\(" (mapconcat #'regexp-quote xref-rst-extensions "\\|") "\\)\\'"))
@@ -248,7 +248,7 @@ Return the blank text representing the indentation or nil if none is found."
                     (vc-responsible-backend current-filepath))))
              (when vc-backend
                (vc-call-backend vc-backend 'root current-filepath)))
-           ;;
+
            (user-error (concat error-prefix "unable to find project root")))))
 
     (list current-project-root current-dir current-filepath)))
@@ -310,7 +310,7 @@ Return the blank text representing the indentation or nil if none is found."
             (let* ((current-indent (match-string-no-properties 1)) ; Indent then term.
 
                    ;; Find the end of this glossary directive.
-                   ;; This is done by finding the same indent level, or less indention.
+                   ;; This is done by finding the same indent level, or less indentation.
                    ;; `xref-rst--maybe-char-regex' is used to search for
                    ;; lower levels of indentation.
                    (glossary-end-pos
@@ -590,7 +590,7 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                               ;; File path:
                               rst-file-iter
                               ;; Line: +1 is important or we won't account
-                              ;; for the newline directly before the ':ref:'.
+                              ;; for the newline directly before the ':term:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':term:`'.
                               (+ 7 (- (match-beginning 0) bol))))
