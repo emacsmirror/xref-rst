@@ -512,7 +512,7 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                               ;; for the newline directly before the ':ref:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':ref:`'.
-                              (+ 6 (- (match-beginning 0) bol))))
+                              (+ (length ":ref:`") (- (match-beginning 0) bol))))
                             xrefs))))
 
                 (erase-buffer))))
@@ -591,7 +591,7 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                               ;; for the newline directly before the ':term:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':term:`'.
-                              (+ 7 (- (match-beginning 0) bol))))
+                              (+ (length ":term:`") (- (match-beginning 0) bol))))
                             xrefs))))
 
                 (erase-buffer)))
