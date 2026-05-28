@@ -227,9 +227,7 @@ Return the blank text representing the indentation or nil if none is found."
 (defun xref-rst--project-vars (error-prefix)
   "Access project with ERROR-PREFIX for any errors."
   (declare (important-return-value t))
-  (let* ((buf
-          (or (current-buffer)
-              (user-error (concat error-prefix "current buffer not found, exiting!"))))
+  (let* ((buf (current-buffer))
          (current-filepath
           (or (buffer-file-name buf)
               (user-error (concat error-prefix "current buffer has no path, exiting!"))))
