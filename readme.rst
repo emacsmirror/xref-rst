@@ -24,6 +24,9 @@ Once enabled, the following ``Xref`` functions can be used with RST files.
    Look up the symbol at the cursor.
 
    Supports ``ref``, ``term``, ``doc`` and file-paths (in an ``index`` for example).
+
+   Hyperlink references (```Title`_``) are also supported,
+   these find section titles & explicit targets within the current document.
 ``xref-find-references``
    Shows references to a target when the cursor is over one.
 

@@ -12,7 +12,8 @@
 ;;; Commentary:
 
 ;; This package provides functions to lookup symbols under the cursor using xref.
-;; Supported types include "doc", "ref", "term" and file-paths (typically used in an index).
+;; Supported types include "doc", "ref", "term", hyperlink references (to titles & targets)
+;; and file-paths (typically used in an index).
 
 ;;; Usage:
 
@@ -24,7 +25,7 @@
 ;;; Code:
 
 
-(require 'subr-x) ; For `string-trim', `string-join'.
+(require 'subr-x) ; For `string-trim', `string-join', `string-blank-p'.
 (require 'thingatpt) ; For `thing-at-point-looking-at'.
 (require 'vc) ; For `vc-responsible-backend' and `vc-call-backend'.
 (require 'xref) ; For `xref' integration.
@@ -79,6 +80,117 @@
    "glossary"
    ;; End.
    "::"))
+
+;; NOTE: quoted section names in comments refer to the reStructuredText specification, see:
+;; https://docutils.sourceforge.io/docs/ref/rst/restructuredtext.html
+
+;; Unlike `xref-rst--regex-ref-declare', names may contain spaces (used by hyperlink references).
+;; See: "Hyperlink Targets".
+;; Group 1 is the target name (for either form).
+(defconst xref-rst--regex-hyperlink-target
+  (concat
+   ;; Prefix.
+   "^[[:blank:]]*\\.\\.[[:blank:]]+_"
+   ;; Start group, only for "OR".
+   "\\(?:"
+   ;; Back-quoted, may contain colons (can't begin with white-space).
+   "`\\(?1:[^`[:blank:]\n][^`\n]*\\)`"
+   ;; Or...
+   "\\|"
+   ;; Without back-quotes, colons must be escaped.
+   "\\(?1:"
+   ;; First character, an escape or anything besides white-space
+   ;; or an underscore (used for anonymous targets).
+   "\\(?:\\\\.\\|[^\\\\:`_[:blank:]\n]\\)"
+   ;; Remaining characters, escapes or anything besides a colon.
+   "\\(?:\\\\.\\|[^\\\\:`\n]\\)*"
+   ;; End group.
+   "\\)"
+   ;; End non-matching group.
+   "\\)"
+   ;; End.
+   ":\\(?:[[:blank:]]\\|$\\)"))
+
+;; Group 1 is the reference (including back-ticks), group 2 is the reference text.
+;; Anonymous references (ending with two underscores) must be excluded by the caller.
+(defconst xref-rst--regex-hyperlink-ref
+  (concat
+   ;; Can't follow a word character, a looser version of the start-string rule
+   ;; (see: "Inline markup recognition rules"),
+   ;; without this a match could begin at the closing back-tick of a previous reference.
+   ;; NOTE: `^' also matches the start of a string, this is needed so the identifier
+   ;; can be matched as a whole (see `xref-rst--find-definitions-impl').
+   "\\(?:^\\|[^[:alnum:]`\\_]\\)"
+   ;; Start the reference group.
+   "\\(?1:`"
+   ;; Reference text, may wrap onto the next line but not past a blank line.
+   "\\(?2:\\(?:[^`\n]\\|\n[[:blank:]]*[^`[:blank:]\n]\\)+\\)"
+   ;; End.
+   "`_\\)"))
+
+;; Group 1 is the escaped character (unset for escaped white-space, which is removed).
+;; See: "Escaping Mechanism".
+(defconst xref-rst--regex-escape
+  (concat
+   ;; Backslash.
+   "\\\\"
+   ;; Start group, only for "OR".
+   "\\(?:"
+   ;; Escaped white-space.
+   "[ \t]"
+   ;; Or...
+   "\\|"
+   ;; Escaped line break & the following indentation.
+   "\n[[:blank:]]*"
+   ;; Or...
+   "\\|"
+   ;; Any other character.
+   "\\(.\\)"
+   ;; End non-matching group.
+   "\\)"))
+
+;; Strong & emphasis, group 1 is the text (escapes are not removed).
+(defconst xref-rst--regex-emphasis
+  (concat
+   ;; Opening asterisks.
+   "\\*\\{1,2\\}"
+   ;; Start the text group.
+   "\\("
+   ;; First character, an escape or anything besides white-space or an asterisk.
+   "\\(?:\\\\.\\|[^\\\\*[:blank:]]\\)"
+   ;; Remaining characters, escapes or anything besides an asterisk,
+   ;; ending with an escape or anything besides white-space or an asterisk.
+   "\\(?:\\(?:\\\\.\\|[^\\\\*]\\)*\\(?:\\\\.\\|[^\\\\*[:blank:]]\\)\\)?"
+   ;; End the text group.
+   "\\)"
+   ;; Closing asterisks.
+   "\\*\\{1,2\\}"))
+
+;; Inline markup removed from section titles, see `xref-rst--section-title-ref-name'.
+;; Group 1 is the emphasis text, group 2 is the literal text (neither are set for escapes).
+(defconst xref-rst--regex-title-markup
+  (concat
+   ;; Escape.
+   "\\\\."
+   ;; Or...
+   "\\|"
+   ;; Strong & emphasis (group 1).
+   xref-rst--regex-emphasis
+   ;; Or...
+   "\\|"
+   ;; Inline literal.
+   "``\\(?2:[^`]+\\)``"))
+
+;; Matches the section adornment pattern used by docutils.
+;; See: "Sections".
+(defconst xref-rst--regex-section-adornment
+  (concat
+   ;; Any 7-bit non-alphanumeric character.
+   "^\\([!-/:-@[-`{-~]\\)"
+   ;; Repeated.
+   "\\1*"
+   ;; Trailing white-space.
+   "[[:blank:]]*$"))
 
 
 ;; ---------------------------------------------------------------------------
@@ -199,6 +311,108 @@ Return the blank text representing the indentation or nil if none is found."
    "\\([^`\n]+\\)"
    ;; End non-matching group.
    "\\)`"))
+
+(defun xref-rst--unescape (str)
+  "Return STR with backslash escapes removed."
+  (declare (important-return-value t))
+  ;; Escaped white-space is removed entirely (including the indentation after a line break),
+  ;; this must be done in a single pass so an escaped backslash before a space is kept.
+  (save-match-data (replace-regexp-in-string xref-rst--regex-escape "\\1" str t)))
+
+(defun xref-rst--normalize-ref-name (str)
+  "Return the reference name STR with case & white-space normalized."
+  (declare (important-return-value t))
+  ;; See: "Reference Names", for white-space & case insensitive matching.
+  ;; Match the white-space Python's `str.split' uses (as docutils does), except for
+  ;; line/paragraph separators & control characters which are very unlikely in documents.
+  ;; Split string modifies match-data.
+  (save-match-data (downcase (string-join (split-string str "[[:blank:]\n\v\f\r]+" t) " "))))
+
+(defun xref-rst--hyperlink-ref-name (rst-ref-text)
+  "Return the target name of the hyperlink reference RST-REF-TEXT (unescaped, not normalized)."
+  (declare (important-return-value t))
+  (xref-rst--unescape
+   (save-match-data
+     (cond
+      ;; Embedded alias or URI, e.g. "Text <target_>" or "Text <https://...>".
+      ;; See: "Embedded URIs and Aliases".
+      ((string-match "\\(?:\\`\\|[ \t\n]\\)<\\([^<>]+\\)>\\'" rst-ref-text)
+       (let ((embedded (match-string-no-properties 1 rst-ref-text)))
+         ;; An alias ends with an (unescaped) underscore.
+         (unless (string-match-p "[^\\]_\\'" embedded)
+           (user-error "Embedded URI %S has no definition" embedded))
+         (string-trim (substring embedded 0 -1) "`" "`")))
+      (t
+       rst-ref-text)))))
+
+(defun xref-rst--section-title-ref-name (title)
+  "Return the reference name of the section TITLE (unescaped, not normalized)."
+  (declare (important-return-value t))
+  ;; NOTE: docutils uses the titles plain text, only common inline markup is removed here.
+  ;; Handling all markup (roles for e.g.) would need a much more complete parser,
+  ;; since titles rarely contain other markup, leave as-is.
+  (save-match-data
+    ;; Escapes, emphasis & inline literals are handled in a single pass,
+    ;; so an escaped asterisk isn't treated as emphasis
+    ;; and markup within an inline literal is kept.
+    (replace-regexp-in-string xref-rst--regex-title-markup
+                              (lambda (match)
+                                (cond
+                                 ;; Inline literals are kept as-is (escapes aren't removed).
+                                 ((match-beginning 2)
+                                  (match-string-no-properties 2 match))
+                                 ;; Strong & emphasis.
+                                 ((match-beginning 1)
+                                  (xref-rst--unescape (match-string-no-properties 1 match)))
+                                 ;; Escapes.
+                                 (t
+                                  (xref-rst--unescape match))))
+                              title
+                              t t)))
+
+(defun xref-rst--section-title-at-underline (pos)
+  "Return (BEG . TITLE) for the section title underlined by the line at POS.
+
+BEG is the start of the title and TITLE is its text (without surrounding white-space).
+
+The line at POS must match `xref-rst--regex-section-adornment'.
+Return nil when the line isn't a title underline (an overline or a transition for e.g.)."
+  (declare (important-return-value t))
+  (save-match-data
+    (save-excursion
+      (goto-char pos)
+      (let ((underline (string-trim-right (buffer-substring-no-properties (pos-bol) (pos-eol)))))
+        (when (zerop (forward-line -1))
+          (let ((title-bol (pos-bol))
+                (title-line (buffer-substring-no-properties (pos-bol) (pos-eol))))
+            (unless (or (string-blank-p title-line)
+                        (string-match-p xref-rst--regex-section-adornment title-line))
+              (let ((title (string-trim title-line "[ \t]+" "[ \t]+"))
+                    (above-line
+                     (and (zerop (forward-line -1))
+                          (buffer-substring-no-properties (pos-bol) (pos-eol)))))
+                (when (and (or
+                            ;; Over-lined titles may be indented (see: "Sections").
+                            (and above-line
+                                 (string-equal underline (string-trim-right above-line)))
+                            ;; Otherwise the title can't be indented and must begin a paragraph,
+                            ;; docutils treats an underline after multiple lines as an error.
+                            ;;
+                            ;; A blank line after a title is optional (see: "Sections"),
+                            ;; so the line above may also be the underline of another title.
+                            (and (null (memq (aref title-line 0) (list ?\s ?\t)))
+                                 (or (null above-line)
+                                     (string-blank-p above-line)
+                                     (and (string-match-p
+                                           xref-rst--regex-section-adornment above-line)
+                                          (xref-rst--section-title-at-underline (pos-bol))))))
+                           ;; Matches docutils, which treats a short underline as text
+                           ;; when it's also shorter than the title
+                           ;; (see docutils `Text.underline').
+                           (null
+                            (and (< (length underline) 4)
+                                 (> (string-width title) (length underline)))))
+                  (cons (+ title-bol (string-match-p "[^ \t]" title-line)) title))))))))))
 
 
 (defun xref-rst--file-match-regex ()
@@ -420,13 +634,66 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
     ;; Result (list of one).
     (list (xref-rst--candidate rst-role-data rst-filepath-found 1 0 ""))))
 
+(defun xref-rst--lookup-hyperlink-ref (current-filepath rst-ref-text)
+  "Lookup the target of the hyperlink reference RST-REF-TEXT in the current buffer.
+
+CURRENT-FILEPATH is used for the location of the results."
+  (declare (important-return-value t))
+  ;; NOTE: only the current document is searched since docutils & Sphinx
+  ;; resolve hyperlink references within the document, links between documents use `ref'.
+  (let* ((matches (list))
+         (ref-name (xref-rst--hyperlink-ref-name rst-ref-text))
+         (ref-name-normal (xref-rst--normalize-ref-name ref-name))
+         (make-candidate-fn
+          (lambda (pos)
+            (save-excursion
+              (goto-char pos)
+              (xref-rst--candidate
+               ;; Symbol.
+               ref-name
+               ;; Filename.
+               current-filepath
+               ;; Line number.
+               (line-number-at-pos)
+               ;; Column number.
+               (- pos (pos-bol))
+               ;; Display text.
+               (buffer-substring-no-properties (pos-bol) (pos-eol)))))))
+
+    (save-excursion
+      (save-restriction
+        (widen)
+
+        ;; Explicit targets, e.g. ".. _Some Name:".
+        ;; These are found first as they take precedence over section titles
+        ;; (matching docutils, see `document.set_duplicate_name').
+        (goto-char (point-min))
+        (while (re-search-forward xref-rst--regex-hyperlink-target nil t)
+          (when (string-equal
+                 ref-name-normal
+                 (xref-rst--normalize-ref-name
+                  (xref-rst--unescape (match-string-no-properties 1))))
+            (push (funcall make-candidate-fn (match-beginning 1)) matches)))
+
+        ;; Implicit targets from section titles.
+        (goto-char (point-min))
+        (while (re-search-forward xref-rst--regex-section-adornment nil t)
+          (pcase (xref-rst--section-title-at-underline (match-beginning 0))
+            (`(,beg . ,title)
+             (when (string-equal
+                    ref-name-normal
+                    (xref-rst--normalize-ref-name (xref-rst--section-title-ref-name title)))
+               (push (funcall make-candidate-fn beg) matches)))))))
+
+    (nreverse matches)))
+
 (defun xref-rst--find-definitions-impl (symbol)
   "Lookup SYMBOL, returning a list of matching items from `xref-rst--candidate'."
   (declare (important-return-value t))
   (let ((error-prefix "RST-reference: ")
         (matches (list)))
     ;; NOTE: the project root is only found for roles as it's not needed for other lookups,
-    ;; which only use the current directory, so they work outside of a project.
+    ;; which only use the current file or directory, so they work outside of a project.
     (pcase-let ((`(,current-dir ,current-filepath) (xref-rst--file-vars error-prefix)))
 
       (save-excursion
@@ -455,6 +722,14 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                ((string-equal rst-role-id "doc")
                 (setq matches
                       (xref-rst--lookup-doc current-project-root current-dir rst-role-data))))))
+
+           ;; Handle RST hyperlink references, both:
+           ;; - `Title`_
+           ;; - `Text <target_>`_
+           ((string-match (concat "\\`" xref-rst--regex-hyperlink-ref "\\'") symbol)
+            (setq matches
+                  (xref-rst--lookup-hyperlink-ref
+                   current-filepath (match-string-no-properties 2 symbol))))
 
            ;; Not an RST role,
            ;; fall-back to looking up a file path as is used within an index.
@@ -674,7 +949,7 @@ This is built from SYMBOL, FILE, LINE, COL and a raw LINE-TEXT result."
 ;; Xref Back-End
 
 (cl-defmethod xref-backend-identifier-at-point ((_backend (eql xref-rst)))
-  "Return either an RST role or a file name."
+  "Return either an RST role, a hyperlink reference or a file name."
   (let ((symbol
          (save-match-data
            (cond
@@ -684,6 +959,23 @@ This is built from SYMBOL, FILE, LINE, COL and a raw LINE-TEXT result."
                (narrow-to-region (pos-bol) (pos-eol))
                (thing-at-point-looking-at xref-rst--regex-any-role-data))
              (match-string-no-properties 0))
+            ;; Hyperlink references can't span a blank line, limit the search to the paragraph,
+            ;; otherwise the search begins at the start of the buffer.
+            ;; Exclude anonymous references, e.g. `Text`__.
+            ;; The surrounding blank lines are included, this is harmless as they can't match.
+            ((and (save-restriction
+                    (narrow-to-region
+                     (save-excursion
+                       (goto-char (pos-bol))
+                       (re-search-backward "^[[:blank:]]*$" nil 'move)
+                       (point))
+                     (save-excursion
+                       (goto-char (pos-eol))
+                       (re-search-forward "^[[:blank:]]*$" nil 'move)
+                       (point)))
+                    (thing-at-point-looking-at xref-rst--regex-hyperlink-ref))
+                  (null (eq ?_ (char-after (match-end 0)))))
+             (match-string-no-properties 1))
             (t
              (string-trim (thing-at-point 'line t)))))))
 
