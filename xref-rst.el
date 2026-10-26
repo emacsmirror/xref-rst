@@ -678,7 +678,11 @@ This is built from SYMBOL, FILE, LINE, COL and a raw LINE-TEXT result."
   (let ((symbol
          (save-match-data
            (cond
-            ((thing-at-point-looking-at xref-rst--regex-any-role-data)
+            ;; Roles can't span lines, limit the search to the current line,
+            ;; otherwise the search begins at the start of the buffer.
+            ((save-restriction
+               (narrow-to-region (pos-bol) (pos-eol))
+               (thing-at-point-looking-at xref-rst--regex-any-role-data))
              (match-string-no-properties 0))
             (t
              (string-trim (thing-at-point 'line t)))))))
