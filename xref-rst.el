@@ -224,8 +224,10 @@ Return the blank text representing the indentation or nil if none is found."
                                     (string-equal
                                      "." (substring (file-name-nondirectory dir) 0 1)))))))
 
-(defun xref-rst--project-vars (error-prefix)
-  "Access project with ERROR-PREFIX for any errors."
+(defun xref-rst--file-vars (error-prefix)
+  "Access the current buffers file with ERROR-PREFIX for any errors.
+
+Return a list of the directory & file path."
   (declare (important-return-value t))
   (let* ((buf (current-buffer))
          (current-filepath
@@ -233,23 +235,33 @@ Return the blank text representing the indentation or nil if none is found."
               (user-error (concat error-prefix "current buffer has no path, exiting!"))))
          (current-dir
           (or (file-name-directory current-filepath)
-              (user-error (concat error-prefix "unable to get directory name"))))
+              (user-error (concat error-prefix "unable to get directory name")))))
+    (list current-dir current-filepath)))
 
-         (current-project-root
-          (or
-           ;; Sphinx convention.
-           (locate-dominating-file current-dir "conf.py")
+(defun xref-rst--project-root (current-dir current-filepath error-prefix)
+  "Return the project root of CURRENT-DIR & CURRENT-FILEPATH with ERROR-PREFIX for any errors."
+  (declare (important-return-value t))
+  (or
+   ;; Sphinx convention.
+   (locate-dominating-file current-dir "conf.py")
 
-           ;; Base-dir from VC.
-           (let ((vc-backend
-                  (ignore-errors
-                    (vc-responsible-backend current-filepath))))
-             (when vc-backend
-               (vc-call-backend vc-backend 'root current-filepath)))
+   ;; Base-dir from VC.
+   (let ((vc-backend
+          (ignore-errors
+            (vc-responsible-backend current-filepath))))
+     (when vc-backend
+       (vc-call-backend vc-backend 'root current-filepath)))
 
-           (user-error (concat error-prefix "unable to find project root")))))
+   (user-error (concat error-prefix "unable to find project root"))))
 
-    (list current-project-root current-dir current-filepath)))
+(defun xref-rst--project-vars (error-prefix)
+  "Access project with ERROR-PREFIX for any errors."
+  (declare (important-return-value t))
+  (pcase-let ((`(,current-dir ,current-filepath) (xref-rst--file-vars error-prefix)))
+    (list
+     (xref-rst--project-root current-dir current-filepath error-prefix)
+     current-dir
+     current-filepath)))
 
 
 ;; ---------------------------------------------------------------------------
@@ -413,8 +425,9 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
   (declare (important-return-value t))
   (let ((error-prefix "RST-reference: ")
         (matches (list)))
-    (pcase-let ((`(,current-project-root ,current-dir ,_current-filepath)
-                 (xref-rst--project-vars error-prefix)))
+    ;; NOTE: the project root is only found for roles as it's not needed for other lookups,
+    ;; which only use the current directory, so they work outside of a project.
+    (pcase-let ((`(,current-dir ,current-filepath) (xref-rst--file-vars error-prefix)))
 
       (save-excursion
         (save-match-data
@@ -423,10 +436,13 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
            ;; - :role:`data`
            ;; - :role:`Text <data>`
            ((string-match xref-rst--regex-any-role-data symbol)
-            (let ((rst-role-id (match-string-no-properties 1 symbol))
-                  (rst-role-data
-                   (or (match-string-no-properties 2 symbol)
-                       (match-string-no-properties 3 symbol))))
+            (let* ((rst-role-id (match-string-no-properties 1 symbol))
+                   (rst-role-data
+                    (or (match-string-no-properties 2 symbol)
+                        (match-string-no-properties 3 symbol)))
+                   ;; Last, as this may modify the match-data.
+                   (current-project-root
+                    (xref-rst--project-root current-dir current-filepath error-prefix)))
 
               ;; Act on roles.
               (cond
