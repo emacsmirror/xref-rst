@@ -51,7 +51,7 @@
    ;; Start group, only for "OR".
    "\\(?:"
    ;; With brackets.
-   "[^<\n]*<\\([^>\n]+\\)>"
+   "[^<`\n]*<\\([^>\n]+\\)>"
    ;; Or...
    "\\|"
    ;; Without brackets.
@@ -192,7 +192,7 @@ Return the blank text representing the indentation or nil if none is found."
    ;; Start group, only for "OR".
    "\\(?:"
    ;; With brackets.
-   "[^<\n]*<\\([^>\n]+\\)>"
+   "[^<`\n]*<\\([^>\n]+\\)>"
    ;; Or...
    "\\|"
    ;; Without brackets.
