@@ -12,7 +12,7 @@
 ;;; Commentary:
 
 ;; This package provides functions to lookup symbols under the cursor using xref.
-;; Supported types include "doc", "ref" and file-paths (typically used in an index).
+;; Supported types include "doc", "ref", "term" and file-paths (typically used in an index).
 
 ;;; Usage:
 
@@ -658,7 +658,7 @@ This is built from SYMBOL, FILE, LINE, COL and a raw LINE-TEXT result."
 ;; Xref Back-End
 
 (cl-defmethod xref-backend-identifier-at-point ((_backend (eql xref-rst)))
-  "Return either an RST directive or a file name."
+  "Return either an RST role or a file name."
   (let ((symbol
          (save-match-data
            (cond
