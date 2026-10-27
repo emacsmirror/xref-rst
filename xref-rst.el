@@ -629,9 +629,10 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
                 (dolist (rst-test rst-files-test)
                   (let ((rst-file-only (file-name-nondirectory rst-test)))
                     (when (string-match rst-file-match-regex rst-file-only)
-                      ;; While it's unlikely, this could match a word
-                      ;; that has extra characters at the end.
-                      (when (zerop (match-beginning 0))
+                      ;; Skip files with extra characters before the extension,
+                      ;; e.g. "page-two.rst" when looking up "page".
+                      (when (string-equal
+                             rst-file-part (substring rst-file-only 0 (match-beginning 1)))
                         (throw 'result rst-test))))))))))
 
     (unless rst-filepath-found
