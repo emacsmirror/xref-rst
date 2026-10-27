@@ -198,10 +198,27 @@
 
 ;; NOTE: files are searched in a unibyte buffer as it's faster than decoding them,
 ;; so search strings must be encoded & results decoded (assuming UTF-8).
+;;
+;; CRLF line endings are only converted on MS-Windows where they're common
+;; (Git converts line endings by default), elsewhere they're rare & converting them
+;; made searching around 7% slower in my tests, so files are read as-is.
+(defvar xref-rst--coding-system-for-read
+  (cond
+   ((eq system-type 'windows-nt)
+    'raw-text)
+   (t
+    'no-conversion))
+  "The coding system for reading files to search (characters are never decoded).")
+
 (defun xref-rst--unibyte-substring (beg end)
   "Return the text between BEG & END of the (unibyte) current buffer, decoded."
   (declare (important-return-value t))
   (decode-coding-string (buffer-substring-no-properties beg end) 'utf-8))
+
+(defun xref-rst--unibyte-line ()
+  "Return the current line of the (unibyte) current buffer, decoded."
+  (declare (important-return-value t))
+  (xref-rst--unibyte-substring (pos-bol) (pos-eol)))
 
 (defun xref-rst--range-of-block-at-current-indent (pos)
   "Return the beginning/end point of lines at the indentation level of POS."
@@ -499,15 +516,14 @@ Return a list of the directory & file path."
     (with-temp-buffer
       (setq buffer-undo-list t)
       (set-buffer-multibyte nil)
-      (let ((coding-system-for-read 'no-conversion))
+      (let ((coding-system-for-read xref-rst--coding-system-for-read))
         (dolist (rst-file-iter all-files)
           (insert-file-contents rst-file-iter)
           (goto-char (point-min))
           (while (re-search-forward xref-rst--regex-ref-declare nil t)
             ;; Case insensitive, as Sphinx lower-cases labels.
             (when (string-equal-ignore-case rst-role-data (match-string-no-properties 2))
-              (let ((bol (pos-bol))
-                    (eol (pos-eol)))
+              (let ((bol (pos-bol)))
 
                 (push (xref-rst--candidate
                        ;; Symbol.
@@ -519,7 +535,7 @@ Return a list of the directory & file path."
                        ;; Column number.
                        (length (xref-rst--unibyte-substring bol (match-beginning 2)))
                        ;; Display text.
-                       (xref-rst--unibyte-substring bol eol))
+                       (xref-rst--unibyte-line))
                       matches))))
           (erase-buffer))))
     (nreverse matches)))
@@ -538,7 +554,7 @@ Return a list of the directory & file path."
       ;; Terms are case insensitive (as in Sphinx),
       ;; non-ASCII case isn't folded as the buffer is unibyte.
       (setq case-fold-search t)
-      (let ((coding-system-for-read 'no-conversion))
+      (let ((coding-system-for-read xref-rst--coding-system-for-read))
         (dolist (rst-file-iter all-files)
           (insert-file-contents rst-file-iter)
           (goto-char (point-min))
@@ -591,8 +607,7 @@ Return a list of the directory & file path."
                      "\\([[:blank:]]*\\|[[:blank:]]+:[[:blank:]]+.*\\)$")))
 
               (when (re-search-forward term-regex glossary-end-pos t)
-                (let ((bol (pos-bol))
-                      (eol (pos-eol)))
+                (let ((bol (pos-bol)))
                   (push (xref-rst--candidate
                          ;; Symbol.
                          rst-role-data
@@ -603,7 +618,7 @@ Return a list of the directory & file path."
                          ;; Column number.
                          (length (xref-rst--unibyte-substring bol (match-beginning 2)))
                          ;; Display text.
-                         (xref-rst--unibyte-substring bol eol))
+                         (xref-rst--unibyte-line))
                         matches)))
 
               (goto-char glossary-end-pos)))
@@ -797,7 +812,7 @@ CURRENT-FILEPATH is used for the location of the results."
           (with-temp-buffer
             (setq buffer-undo-list t)
             (set-buffer-multibyte nil)
-            (let ((coding-system-for-read 'no-conversion))
+            (let ((coding-system-for-read xref-rst--coding-system-for-read))
               (dolist (rst-file-iter all-files)
                 (insert-file-contents rst-file-iter)
                 (goto-char (point-min))
@@ -806,11 +821,10 @@ CURRENT-FILEPATH is used for the location of the results."
                   (when (string-equal-ignore-case
                          rst-role-data
                          (or (match-string-no-properties 1) (match-string-no-properties 2)))
-                    (let ((bol (pos-bol))
-                          (eol (pos-eol)))
+                    (let ((bol (pos-bol)))
                       (push (xref-make
                              ;; Display text.
-                             (xref-rst--unibyte-substring bol eol)
+                             (xref-rst--unibyte-line)
                              ;; Location.
                              (xref-make-file-location
                               ;; File path:
@@ -887,7 +901,7 @@ CURRENT-FILEPATH is used for the location of the results."
             ;; Terms are case insensitive (as in Sphinx),
             ;; non-ASCII case isn't folded as the buffer is unibyte.
             (setq case-fold-search t)
-            (let ((coding-system-for-read 'no-conversion))
+            (let ((coding-system-for-read xref-rst--coding-system-for-read))
               (dolist (rst-file-iter all-files)
                 (insert-file-contents rst-file-iter)
                 (goto-char (point-min))
@@ -895,12 +909,11 @@ CURRENT-FILEPATH is used for the location of the results."
                   (when (string-match-p
                          rst-terms-data-regex
                          (or (match-string-no-properties 1) (match-string-no-properties 2)))
-                    (let ((bol (pos-bol))
-                          (eol (pos-eol)))
+                    (let ((bol (pos-bol)))
 
                       (push (xref-make
                              ;; Display text.
-                             (xref-rst--unibyte-substring bol eol)
+                             (xref-rst--unibyte-line)
                              ;; Location.
                              (xref-make-file-location
                               ;; File path:
