@@ -181,6 +181,14 @@
    ;; Inline literal.
    "``\\(?2:[^`]+\\)``"))
 
+;; Characters & (non-ASCII) Unicode categories allowed before & after inline markup,
+;; see `xref-rst--inline-markup-delimited-p' & "Inline markup recognition rules".
+(defconst xref-rst--inline-markup-chars-beg '(?\s ?\t ?- ?: ?/ ?' ?\" ?< ?\( ?\[ ?{))
+(defconst xref-rst--inline-markup-chars-end
+  '(?\s ?\t ?- ?. ?, ?: ?\; ?! ?? ?\\ ?/ ?' ?\" ?\) ?\] ?} ?>))
+(defconst xref-rst--inline-markup-categories-beg '(Zs Pd Po Pi Pf Ps))
+(defconst xref-rst--inline-markup-categories-end '(Zs Pd Po Pi Pf Pe))
+
 ;; Matches the section adornment pattern used by docutils.
 ;; See: "Sections".
 (defconst xref-rst--regex-section-adornment
@@ -370,6 +378,36 @@ Return the blank text representing the indentation or nil if none is found."
       (t
        rst-ref-text)))))
 
+(defun xref-rst--inline-markup-delimited-p (str beg end)
+  "Return non-nil when the inline markup between BEG & END of STR is delimited.
+This is the case when it's at the start/end of STR or next to white-space or punctuation,
+see: \"Inline markup recognition rules\"."
+  (declare (important-return-value t))
+  (let ((char-before
+         (cond
+          ((zerop beg)
+           nil)
+          (t
+           (aref str (1- beg)))))
+        (char-after
+         (cond
+          ((= end (length str))
+           nil)
+          (t
+           (aref str end)))))
+    (and (or (null char-before)
+             (memq char-before xref-rst--inline-markup-chars-beg)
+             (and (> char-before 127)
+                  (memq
+                   (get-char-code-property char-before 'general-category)
+                   xref-rst--inline-markup-categories-beg)))
+         (or (null char-after)
+             (memq char-after xref-rst--inline-markup-chars-end)
+             (and (> char-after 127)
+                  (memq
+                   (get-char-code-property char-after 'general-category)
+                   xref-rst--inline-markup-categories-end))))))
+
 (defun xref-rst--section-title-ref-name (title)
   "Return the reference name of the section TITLE (unescaped, not normalized)."
   (declare (important-return-value t))
@@ -380,20 +418,35 @@ Return the blank text representing the indentation or nil if none is found."
     ;; Escapes, emphasis & inline literals are handled in a single pass,
     ;; so an escaped asterisk isn't treated as emphasis
     ;; and markup within an inline literal is kept.
-    (replace-regexp-in-string xref-rst--regex-title-markup
-                              (lambda (match)
-                                (cond
-                                 ;; Inline literals are kept as-is (escapes aren't removed).
-                                 ((match-beginning 2)
-                                  (match-string-no-properties 2 match))
-                                 ;; Strong & emphasis.
-                                 ((match-beginning 1)
-                                  (xref-rst--unescape (match-string-no-properties 1 match)))
-                                 ;; Escapes.
-                                 (t
-                                  (xref-rst--unescape match))))
-                              title
-                              t t)))
+    (let ((parts (list))
+          (pos 0))
+      (while (string-match xref-rst--regex-title-markup title pos)
+        (let* ((beg (match-beginning 0))
+               (end (match-end 0))
+               (is-markup (or (match-beginning 1) (match-beginning 2)))
+               (text
+                (cond
+                 ;; Inline literals are kept as-is (escapes aren't removed).
+                 ((match-beginning 2)
+                  (match-string-no-properties 2 title))
+                 ;; Strong & emphasis.
+                 ((match-beginning 1)
+                  (xref-rst--unescape (match-string-no-properties 1 title)))
+                 ;; Escapes.
+                 (t
+                  (xref-rst--unescape (match-string-no-properties 0 title))))))
+          (cond
+           ;; Escapes aren't markup, so they're always removed.
+           ((or (null is-markup) (xref-rst--inline-markup-delimited-p title beg end))
+            (push (substring title pos beg) parts)
+            (push text parts)
+            (setq pos end))
+           ;; Not markup, e.g. "2*3*4", keep the first character & search after it.
+           (t
+            (push (substring title pos (1+ beg)) parts)
+            (setq pos (1+ beg))))))
+      (push (substring title pos) parts)
+      (apply #'concat (nreverse parts)))))
 
 (defun xref-rst--section-title-at-underline (pos)
   "Return (BEG . TITLE) for the section title underlined by the line at POS.
