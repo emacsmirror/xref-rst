@@ -521,7 +521,7 @@ Return a list of the directory & file path."
                        (xref-rst--unibyte-substring bol eol))
                       matches))))
           (erase-buffer))))
-    matches))
+    (nreverse matches)))
 
 (defun xref-rst--lookup-term (current-project-root rst-role-data)
   "Lookup the location of the `term' RST-ROLE-DATA in the CURRENT-PROJECT-ROOT."
@@ -604,7 +604,7 @@ Return a list of the directory & file path."
 
               (goto-char glossary-end-pos)))
           (erase-buffer))))
-    matches))
+    (nreverse matches)))
 
 (defun xref-rst--lookup-doc (current-project-root current-dir rst-role-data)
   "Lookup the location of the `doc' RST-ROLE-DATA.
@@ -828,7 +828,7 @@ CURRENT-FILEPATH is used for the location of the results."
                       rst-role-data current-project-root (length all-files))))))
 
         ;; Show collected Xref list.
-        xrefs))))
+        (nreverse xrefs)))))
 
 
 (defun xref-rst--find-references-to-term (symbol)
@@ -915,7 +915,7 @@ CURRENT-FILEPATH is used for the location of the results."
                         rst-terms-data current-project-root (length all-files)))))))
 
         ;; Show collected Xref list.
-        xrefs))))
+        (nreverse xrefs)))))
 
 (defun xref-rst--find-references-impl (symbol)
   "Show usages of SYMBOL."
