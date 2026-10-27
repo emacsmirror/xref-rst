@@ -298,7 +298,8 @@ Return the blank text representing the indentation or nil if none is found."
                                           (xref-rst--maybe-char-regex current-indent)
                                           "[^[:blank:]\n]")
                                          nil t)
-                      (point))
+                      ;; The previous line end, so the line after the glossary is excluded.
+                      (1- (match-beginning 0)))
                      (t
                       (point-max))))))
             (<= pos glossary-end-pos)))))))
