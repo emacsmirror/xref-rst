@@ -620,7 +620,8 @@ This is done relative to CURRENT-PROJECT-ROOT or CURRENT-DIR."
          (rst-file-part (file-name-nondirectory rst-role-data))
          (rst-dir-part (file-name-directory rst-filepath-no-ext))
          (rst-files-test
-          (directory-files rst-dir-part t (concat "^" (regexp-quote rst-file-part))))
+          (and (file-directory-p rst-dir-part)
+               (directory-files rst-dir-part t (concat "^" (regexp-quote rst-file-part)))))
          (rst-filepath-found
           (catch 'result
             ;; Case insensitive extension comparison.
