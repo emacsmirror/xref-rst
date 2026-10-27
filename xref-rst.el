@@ -503,7 +503,8 @@ Return a list of the directory & file path."
           (insert-file-contents rst-file-iter)
           (goto-char (point-min))
           (while (re-search-forward xref-rst--regex-ref-declare nil t)
-            (when (string-equal rst-role-data (match-string-no-properties 2))
+            ;; Case insensitive, as Sphinx lower-cases labels.
+            (when (string-equal-ignore-case rst-role-data (match-string-no-properties 2))
               (let ((bol (pos-bol))
                     (eol (pos-eol)))
 
@@ -796,7 +797,8 @@ CURRENT-FILEPATH is used for the location of the results."
                 (insert-file-contents rst-file-iter)
                 (goto-char (point-min))
                 (while (re-search-forward regex-ref-role-data nil t)
-                  (when (string-equal
+                  ;; Case insensitive, as Sphinx lower-cases labels.
+                  (when (string-equal-ignore-case
                          rst-role-data
                          (or (match-string-no-properties 1) (match-string-no-properties 2)))
                     (let ((bol (pos-bol))
