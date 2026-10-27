@@ -534,6 +534,9 @@ Return a list of the directory & file path."
     (with-temp-buffer
       (setq buffer-undo-list t)
       (set-buffer-multibyte nil)
+      ;; Terms are case insensitive (as in Sphinx),
+      ;; non-ASCII case isn't folded as the buffer is unibyte.
+      (setq case-fold-search t)
       (let ((coding-system-for-read 'no-conversion))
         (dolist (rst-file-iter all-files)
           (insert-file-contents rst-file-iter)
@@ -880,6 +883,9 @@ CURRENT-FILEPATH is used for the location of the results."
           (with-temp-buffer
             (setq buffer-undo-list t)
             (set-buffer-multibyte nil)
+            ;; Terms are case insensitive (as in Sphinx),
+            ;; non-ASCII case isn't folded as the buffer is unibyte.
+            (setq case-fold-search t)
             (let ((coding-system-for-read 'no-conversion))
               (dolist (rst-file-iter all-files)
                 (insert-file-contents rst-file-iter)
