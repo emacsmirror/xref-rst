@@ -196,6 +196,13 @@
 ;; ---------------------------------------------------------------------------
 ;; Internal Functions (Generic)
 
+;; NOTE: files are searched in a unibyte buffer as it's faster than decoding them,
+;; so search strings must be encoded & results decoded (assuming UTF-8).
+(defun xref-rst--unibyte-substring (beg end)
+  "Return the text between BEG & END of the (unibyte) current buffer, decoded."
+  (declare (important-return-value t))
+  (decode-coding-string (buffer-substring-no-properties beg end) 'utf-8))
+
 (defun xref-rst--range-of-block-at-current-indent (pos)
   "Return the beginning/end point of lines at the indentation level of POS."
   (declare (important-return-value t))
@@ -508,9 +515,9 @@ Return a list of the directory & file path."
                        ;; Line number.
                        (1+ (count-lines (point-min) (match-beginning 0)))
                        ;; Column number.
-                       (- (match-beginning 2) bol)
+                       (length (xref-rst--unibyte-substring bol (match-beginning 2)))
                        ;; Display text.
-                       (buffer-substring-no-properties bol eol))
+                       (xref-rst--unibyte-substring bol eol))
                       matches))))
           (erase-buffer))))
     matches))
@@ -573,7 +580,7 @@ Return a list of the directory & file path."
                      ;; End group.
                      "\\)"
                      ;; The term.
-                     "\\(" (regexp-quote rst-role-data) "\\)"
+                     "\\(" (regexp-quote (encode-coding-string rst-role-data 'utf-8)) "\\)"
                      ;; Allow for keys (they're ignored, but support finding entries with keys).
                      "\\([[:blank:]]*\\|[[:blank:]]+:[[:blank:]]+.*\\)$")))
 
@@ -588,9 +595,9 @@ Return a list of the directory & file path."
                          ;; Line number.
                          (1+ (count-lines (point-min) (match-beginning 1)))
                          ;; Column number.
-                         (- (match-beginning 2) bol)
+                         (length (xref-rst--unibyte-substring bol (match-beginning 2)))
                          ;; Display text.
-                         (buffer-substring-no-properties bol eol))
+                         (xref-rst--unibyte-substring bol eol))
                         matches)))
 
               (goto-char glossary-end-pos)))
@@ -794,7 +801,7 @@ CURRENT-FILEPATH is used for the location of the results."
                           (eol (pos-eol)))
                       (push (xref-make
                              ;; Display text.
-                             (buffer-substring-no-properties bol eol)
+                             (xref-rst--unibyte-substring bol eol)
                              ;; Location.
                              (xref-make-file-location
                               ;; File path:
@@ -803,7 +810,8 @@ CURRENT-FILEPATH is used for the location of the results."
                               ;; for the newline directly before the ':ref:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':ref:`'.
-                              (+ (length ":ref:`") (- (match-beginning 0) bol))))
+                              (+ (length ":ref:`")
+                                 (length (xref-rst--unibyte-substring bol (match-beginning 0))))))
                             xrefs))))
 
                 (erase-buffer))))
@@ -852,7 +860,13 @@ CURRENT-FILEPATH is used for the location of the results."
 
       (when rst-terms-data
         (let ((rst-terms-data-regex
-               (concat "\\(" (mapconcat #'regexp-quote rst-terms-data "\\|") "\\)"))
+               (concat
+                "\\("
+                (mapconcat (lambda (term)
+                             (regexp-quote (encode-coding-string term 'utf-8)))
+                           rst-terms-data
+                           "\\|")
+                "\\)"))
               (all-files
                (let ((case-fold-search t)) ; Case insensitive search.
                  (xref-rst--dirs-recursive current-project-root))))
@@ -873,7 +887,7 @@ CURRENT-FILEPATH is used for the location of the results."
 
                       (push (xref-make
                              ;; Display text.
-                             (buffer-substring-no-properties bol eol)
+                             (xref-rst--unibyte-substring bol eol)
                              ;; Location.
                              (xref-make-file-location
                               ;; File path:
@@ -882,7 +896,8 @@ CURRENT-FILEPATH is used for the location of the results."
                               ;; for the newline directly before the ':term:'.
                               (count-lines (point-min) (1+ (match-beginning 0)))
                               ;; Column: skip the ':term:`'.
-                              (+ (length ":term:`") (- (match-beginning 0) bol))))
+                              (+ (length ":term:`")
+                                 (length (xref-rst--unibyte-substring bol (match-beginning 0))))))
                             xrefs))))
 
                 (erase-buffer)))
