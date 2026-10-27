@@ -754,7 +754,7 @@ CURRENT-FILEPATH is used for the location of the results."
                       (match-string-no-properties 1 symbol))
                      (t
                       symbol)))))
-              (unless (file-exists-p rst-found-file)
+              (unless (file-regular-p rst-found-file)
                 (user-error
                  (concat error-prefix "not over an RST role or filename at the cursor")))
 
