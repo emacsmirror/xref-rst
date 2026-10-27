@@ -860,14 +860,15 @@ CURRENT-FILEPATH is used for the location of the results."
                            (split-string (buffer-substring-no-properties beg end) "\n"))))))))))
 
       (when rst-terms-data
+        ;; Match the whole role data, so longer terms containing a term don't match.
         (let ((rst-terms-data-regex
                (concat
-                "\\("
+                "\\`\\("
                 (mapconcat (lambda (term)
                              (regexp-quote (encode-coding-string term 'utf-8)))
                            rst-terms-data
                            "\\|")
-                "\\)"))
+                "\\)\\'"))
               (all-files
                (let ((case-fold-search t)) ; Case insensitive search.
                  (xref-rst--dirs-recursive current-project-root))))
