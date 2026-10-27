@@ -552,7 +552,8 @@ Return a list of the directory & file path."
                                             (xref-rst--maybe-char-regex current-indent)
                                             "[^[:blank:]\n]")
                                            nil t)
-                        (point))
+                        ;; The line start, so a glossary directly after this one is found.
+                        (match-beginning 0))
                        (t
                         (point-max)))))
 
