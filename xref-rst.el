@@ -821,11 +821,11 @@ CURRENT-FILEPATH is used for the location of the results."
                 (erase-buffer))))
 
           (unless xrefs
-            (user-error
-             (concat
-              error-prefix
-              (format "could not find any references to %S under %S within %d files!"
-                      rst-role-data current-project-root (length all-files))))))
+            (user-error "%scould not find any references to %S under %S within %d files!"
+                        error-prefix
+                        rst-role-data
+                        current-project-root
+                        (length all-files))))
 
         ;; Show collected Xref list.
         (nreverse xrefs)))))
@@ -908,11 +908,11 @@ CURRENT-FILEPATH is used for the location of the results."
                 (erase-buffer)))
 
             (unless xrefs
-              (user-error
-               (concat
-                error-prefix
-                (format "could not find any references to %S under %S within %d files!"
-                        rst-terms-data current-project-root (length all-files)))))))
+              (user-error "%scould not find any references to %S under %S within %d files!"
+                          error-prefix
+                          rst-terms-data
+                          current-project-root
+                          (length all-files)))))
 
         ;; Show collected Xref list.
         (nreverse xrefs)))))
@@ -930,11 +930,8 @@ CURRENT-FILEPATH is used for the location of the results."
      ((setq xrefs (xref-rst--find-references-to-term symbol)))
 
      (t
-      (user-error
-       (concat
-        "RST usage: "
-        (format "unable to determine a reference type from %S"
-                (substring-no-properties symbol))))))
+      (user-error "RST usage: unable to determine a reference type from %S"
+                  (substring-no-properties symbol))))
 
     xrefs))
 
