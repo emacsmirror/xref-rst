@@ -1068,7 +1068,7 @@ This is built from SYMBOL, FILE, LINE, COL and a raw LINE-TEXT result."
                   (null (eq ?_ (char-after (match-end 0)))))
              (match-string-no-properties 1))
             (t
-             (string-trim (thing-at-point 'line t)))))))
+             (string-trim (or (thing-at-point 'line t) "")))))))
 
     (propertize symbol 'xref-rst-context (cons (current-buffer) (point)))))
 
